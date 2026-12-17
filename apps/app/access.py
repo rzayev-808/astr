@@ -5,6 +5,8 @@
     squad   → space-ə girişi olan (yaradan və ya üzv) və ya squad-ın üzvü
               (başqa space-lərin squad-ları görünmür; dəvətlə gələn adam öz space-inin
                bütün squad-larında işləyə bilir)
+    project → space-ə girişi olan və ya həmin space-in hər hansı squad-ının üzvü
+              (squad üzvü task yaradanda project seçə bilsin); space-i olmayan görünmür
     task    → squad-a girişi olan və ya task üzvü
 
 `*_q(user, prefix)` Q-filtr qaytarır; prefix ilə əlaqəli modeldən də istifadə olunur,
@@ -24,6 +26,10 @@ def space_q(user, prefix=""):
 
 def squad_q(user, prefix=""):
     return space_q(user, f"{prefix}space__") | Q(**{f"{prefix}squad_members": user})
+
+
+def project_q(user, prefix=""):
+    return space_q(user, f"{prefix}space__") | Q(**{f"{prefix}space__squad_space__squad_members": user})
 
 
 def task_q(user, prefix=""):
@@ -49,6 +55,13 @@ def accessible_squads(user):
     if not _logged_in(user):
         return Squad.objects.none()
     return Squad.objects.filter(squad_q(user)).distinct()
+
+
+def accessible_projects(user):
+    from task.models import Project
+    if not _logged_in(user):
+        return Project.objects.none()
+    return Project.objects.filter(project_q(user)).distinct()
 
 
 def accessible_tasks(user):

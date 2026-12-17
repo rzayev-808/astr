@@ -12,8 +12,9 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import viewsets
 from django_filters import rest_framework as filters
 from simple_history.models import HistoricalRecords
-from rest_framework.exceptions import PermissionDenied
-from app.access import accessible_tasks, can_access_squad, can_access_task
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from app.access import (accessible_projects, accessible_spaces, accessible_tasks,
+                        can_access_space, can_access_squad, can_access_task)
 
 # class TaskViews(APIView):
 #     filter_backends = [DjangoFilterBackend, filters.SearchFilter]
@@ -46,6 +47,18 @@ def _check_squad(request, serializer):
     squad = serializer.validated_data.get("squad")
     if squad is not None and not can_access_squad(request.user, squad):
         raise PermissionDenied("You do not have access to this squad")
+
+
+def _check_project(serializer):
+    """Task-ın project-i squad-ın space-indən olmalıdır. Nə squad, nə project dəyişirsə yoxlanmır
+    ki, köhnə task-ların başqa sahələri redaktə oluna bilsin."""
+    task, data = serializer.instance, serializer.validated_data
+    squad = data.get("squad") or task.squad
+    project = data.get("project") or task.project
+    if task is not None and squad == task.squad and project == task.project:
+        return
+    if project.space_id != squad.space_id:
+        raise ValidationError({"project": ["Project does not belong to the squad's space"]})
 
 
 def _check_task(request, serializer):
@@ -90,10 +103,12 @@ class TaskCreateViewset(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         _check_squad(self.request, serializer)
+        _check_project(serializer)
         serializer.save()
 
     def perform_update(self, serializer):
         _check_squad(self.request, serializer)
+        _check_project(serializer)
         serializer.save()
   
    
@@ -103,8 +118,35 @@ class SubTaskCreateViewset(viewsets.ModelViewSet):
 
 
 class ProjectViewset(viewsets.ModelViewSet):
+    """Project space-ə bağlıdır: yalnız girişi olan görür/dəyişir/silir, başqasına 404.
+    ?space=<id> — yalnız həmin space-in project-ləri."""
     serializer_class = ProjectSerializers
     queryset = Project.objects.all()
+    filterset_fields = ["space"]
+
+    def get_queryset(self):
+        if getattr(self, 'swagger_fake_view', False):
+            return Project.objects.none()
+        return accessible_projects(self.request.user)
+
+    def perform_create(self, serializer):
+        space = serializer.validated_data.get("space")
+        if space is None:
+            # space göndərilməyibsə yalnız tək space-i olan üçün seçim birmənalıdır
+            spaces = list(accessible_spaces(self.request.user)[:2])
+            if len(spaces) != 1:
+                raise ValidationError({"space": ["This field is required."]})
+            space = spaces[0]
+        elif not can_access_space(self.request.user, space):
+            raise PermissionDenied("You do not have access to this space")
+        serializer.save(space=space)
+
+    def perform_update(self, serializer):
+        # Project başqa space-ə keçsəydi, task-ları köhnə space-in squad-larında qalardı
+        data = serializer.validated_data
+        if "space" in data and data["space"] != serializer.instance.space:
+            raise ValidationError({"space": ["The space of a project cannot be changed"]})
+        serializer.save()
     
     
 class AddCommentViewset(viewsets.ModelViewSet):

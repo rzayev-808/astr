@@ -112,7 +112,7 @@ class ApiSmokeTest(TestCase):
     def test_task_create_not_shadowed(self):
         # api/<pk> əvvəllər api/create-i udurdu → POST 405 qayıdırdı
         squad = Squad.objects.create(name="S", space=self.space)
-        project = Project.objects.create(name="P")
+        project = Project.objects.create(name="P", space=self.space)
         r = self.c.post("/task/api/create/", {
             "name": "T1", "squad": squad.id, "project": project.id,
             "deadline": "2026-09-01T12:00:00Z", "description": "d",

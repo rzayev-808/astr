@@ -1,5 +1,6 @@
 from django.db import models
 from user.models import User
+from space.models import Space
 from squads.models import Squad
 from simple_history.models import HistoricalRecords
 
@@ -18,6 +19,8 @@ STATIS_CHOICES = [
 
 class Project(models.Model):
     name = models.CharField(max_length=100)
+    # null: yalnız space-i müəyyən edilə bilməyən köhnə project-lər (bax: migration 0011); API-də görünmür
+    space = models.ForeignKey(Space,on_delete=models.CASCADE,blank=True,null=True,related_name="project_space")
 
     def __str__(self):
         return self.name
